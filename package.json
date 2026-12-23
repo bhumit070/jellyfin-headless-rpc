@@ -1,0 +1,12 @@
+{
+  "name": "jellyfin-headless-rpc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shows the music you play on Jellyfin as your Discord status, without a Discord client running",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  }
+}

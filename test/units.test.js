@@ -27,11 +27,12 @@ test('fitText keeps Discord limits, also with emoji', () => {
 test('activity: playing and paused', () => {
   const playing = buildActivity(song(), 1000, options);
   assert.equal(playing.state, 'By A, B · Album · 1999');
-  assert.deepEqual(playing.timestamps, { start: '1000', end: '181000' });
+  assert.deepEqual(playing.timestamps, { start: 1000, end: 181000 });
   assert.match(playing.assets.large_image, /^https:\/\/x\/jf\/Items\/a\/Images\/Primary\?/);
   const paused = buildActivity(song({ paused: true }), 1000, options);
   assert.equal(paused.timestamps, undefined);
-  assert.match(paused.state, /^Paused · /);
+  assert.equal(paused.assets.small_text, 'Paused');
+  assert.ok(paused.assets.large_image);
   const bare = buildActivity(song({ artists: [], album: '', year: null, image: null }), 1000, options);
   assert.equal(bare.state, undefined);
   assert.equal(bare.assets, undefined);
@@ -73,13 +74,13 @@ test('stale positions cause no updates; seek, pause, resume and next track do', 
   h.playing = song({ positionMs: 90_000 });
   await h.step(2000);
   assert.equal(h.sent.length, 2);
-  assert.equal(h.sent[1].timestamps.start, String(h.time - 90_000));
+  assert.equal(h.sent[1].timestamps.start, h.time - 90_000);
   h.playing = song({ positionMs: 90_000, paused: true });
   await h.step(5000);
   assert.equal(h.sent.length, 3);
   h.playing = song({ positionMs: 90_000 });
   await h.step(20_000);
-  assert.equal(h.sent[3].timestamps.start, String(h.time - 90_000));
+  assert.equal(h.sent[3].timestamps.start, h.time - 90_000);
   h.playing = song({ id: 'b', title: 'Next', positionMs: 0 });
   await h.step(5000);
   assert.equal(h.sent[4].details, 'Next');
@@ -134,4 +135,33 @@ test('short Jellyfin outage keeps the status, a long one clears it', async () =>
   assert.equal(h.cleared, 0);
   await h.step(11_000);
   assert.equal(h.cleared, 1);
+});
+
+test('a new song reported as paused at 0:00 counts as playing while it loads', async () => {
+  const h = harness();
+  h.playing = song({ paused: true, positionMs: 0 });
+  await h.step(0);
+  const start = h.time;
+  assert.equal(h.sent[0].timestamps.start, start);
+  for (let i = 0; i < 10; i++) await h.step(4000);
+  h.playing = song({ positionMs: 39_000 }); // the player finally reports it, 1 s off
+  await h.step(0);
+  assert.ok(h.sent.every((a) => a.timestamps.start === start));
+  h.playing = song({ paused: true, positionMs: 39_000 });
+  await h.step(5000);
+  assert.equal(h.sent.at(-1).timestamps, undefined);
+});
+
+test('a song left paused at 0:00 becomes paused after a minute; pausing a playing one shows at once', async () => {
+  const h = harness();
+  h.playing = song({ paused: true, positionMs: 0 });
+  await h.step(0);
+  await h.step(61_000);
+  assert.equal(h.sent.at(-1).timestamps, undefined);
+  h.playing = song({ id: 'b', positionMs: 0 });
+  await h.step(5000);
+  assert.ok(h.sent.at(-1).timestamps);
+  h.playing = song({ id: 'b', positionMs: 1000, paused: true });
+  await h.step(5000);
+  assert.equal(h.sent.at(-1).timestamps, undefined);
 });

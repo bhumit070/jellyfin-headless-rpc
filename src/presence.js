@@ -2,6 +2,8 @@ import { buildActivity } from './activity.js';
 import { LoginRequiredError } from './discord.js';
 
 const SEEK_TOLERANCE_MS = 4_000;
+const LOADING_MS = 60_000;
+const LOADING_POSITION_MS = 2_000;
 const MIN_WRITE_GAP_MS = 4_000;
 const JELLYFIN_GRACE_MS = 30_000;
 const LOGIN_CHECK_MS = 5_000;
@@ -11,6 +13,7 @@ const MAX_BACKOFF_MS = 5 * 60_000;
 export function createPresence({ jellyfin, discord, options, log = console, now = Date.now }) {
   let track = null;
   let startedAt = 0;
+  let loadingUntil = 0;
   let shown = null; // activity JSON on Discord; null = nothing
   let cleared = false; // false at start: a crashed run may have left a session behind
   let lastWrite = -Infinity;
@@ -25,9 +28,18 @@ export function createPresence({ jellyfin, discord, options, log = console, now 
     lastProblem = message;
   }
 
+  // Some players (Finamp) report a new song as paused at 0:00 and say only up to 40 seconds later that it
+  // plays. Such a song counts as playing for a minute, unless it was already playing before.
+  function isLoading(next) {
+    if (!next.paused || next.positionMs >= LOADING_POSITION_MS) loadingUntil = 0;
+    else if (next.id !== track?.id) loadingUntil = now() + LOADING_MS;
+    return now() < loadingUntil;
+  }
+
   // Players report their position only every few seconds, so the start time is worked out when the
   // reported position changes, and small differences are ignored.
-  function follow(next) {
+  function follow(reported) {
+    const next = { ...reported, paused: reported.paused && !isLoading(reported) };
     const candidate = now() - next.positionMs;
     const continues = track && next.id === track.id && !next.paused && !track.paused;
     if (!continues) startedAt = candidate;

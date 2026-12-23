@@ -2,6 +2,7 @@ const LISTENING = 2;
 const MAX_TEXT = 128;
 const MIN_TEXT = 2;
 const INVISIBLE = '\u200e';
+const PAUSED_ICON = 'https://i.imgur.com/wlHSvYy.png';
 
 // Discord rejects texts shorter than 2 or longer than 128 characters
 export function fitText(text) {
@@ -17,7 +18,7 @@ export function fitText(text) {
 
 export function buildActivity(track, startedAt, { clientId, activityName, publicUrl }) {
   const by = track.artists.length ? `By ${track.artists.join(', ')}` : '';
-  const state = [track.paused && 'Paused', by, track.album, track.year].filter(Boolean).join(' · ');
+  const state = [by, track.album, track.year].filter(Boolean).join(' · ');
   const activity = {
     application_id: clientId,
     name: activityName,
@@ -34,9 +35,11 @@ export function buildActivity(track, startedAt, { clientId, activityName, public
       large_text: fitText(track.album || track.title),
     };
   }
-  if (!track.paused) {
-    activity.timestamps = { start: String(Math.round(startedAt)) };
-    if (track.durationMs > 0) activity.timestamps.end = String(Math.round(startedAt + track.durationMs));
+  if (track.paused) {
+    activity.assets = { ...activity.assets, small_image: PAUSED_ICON, small_text: 'Paused' };
+  } else {
+    activity.timestamps = { start: Math.round(startedAt) };
+    if (track.durationMs > 0) activity.timestamps.end = Math.round(startedAt + track.durationMs);
   }
   return activity;
 }

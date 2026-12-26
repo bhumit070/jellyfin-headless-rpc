@@ -34,5 +34,6 @@ export function loadConfig(env = process.env) {
     activityName: env.ACTIVITY_NAME?.trim() || 'Music',
     pollMs: seconds(env, 'POLL_SECONDS', 2),
     keepAliveMs: seconds(env, 'KEEPALIVE_SECONDS', 60),
+    pausedMs: seconds(env, 'PAUSED_SECONDS', 30),
   };
 }

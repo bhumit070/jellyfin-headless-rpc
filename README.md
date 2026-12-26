@@ -68,6 +68,7 @@ click the button again.
 | `ACTIVITY_NAME` | `Music` | "Listening to ..." |
 | `POLL_SECONDS` | `2` | Seconds between checks of what is playing |
 | `KEEPALIVE_SECONDS` | `60` | An unchanged status is sent again after this time |
+| `PAUSED_SECONDS` | `30` | A paused song is shown as paused for this long, then the status is cleared until music plays again |
 | `PORT` | `8765` | Port of the web page (the image's health check expects 8765) |
 | `DATA_DIR` | `/data` in the image | Where the Discord login is stored |
 

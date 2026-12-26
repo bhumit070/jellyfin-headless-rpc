@@ -5,7 +5,7 @@ import { LoginRequiredError } from '../src/discord.js';
 import { pickTrack } from '../src/jellyfin.js';
 import { createPresence } from '../src/presence.js';
 
-const options = { clientId: '1', activityName: 'Music', publicUrl: 'https://x/jf', keepAliveMs: 60_000 };
+const options = { clientId: '1', activityName: 'Music', publicUrl: 'https://x/jf', keepAliveMs: 60_000, pausedMs: 30_000 };
 const song = (over = {}) => ({
   id: 'a', title: 'Song', artists: ['A', 'B'], album: 'Album', year: 1999,
   image: { id: 'a', tag: 't' }, paused: false, positionMs: 10_000, durationMs: 180_000, ...over,
@@ -92,7 +92,7 @@ test('stale positions cause no updates; seek, pause, resume and next track do', 
 
 test('keeps the session alive, skips fast changes but shows the last one', async () => {
   const h = harness();
-  h.playing = song({ paused: true });
+  h.playing = song();
   await h.step(0);
   await h.step(59_000);
   assert.equal(h.sent.length, 1);
@@ -164,4 +164,37 @@ test('a song left paused at 0:00 becomes paused after a minute; pausing a playin
   h.playing = song({ id: 'b', positionMs: 1000, paused: true });
   await h.step(5000);
   assert.equal(h.sent.at(-1).timestamps, undefined);
+});
+
+test('a paused song is cleared after a while and comes back when it plays', async () => {
+  const h = harness();
+  h.playing = song();
+  await h.step(0);
+  h.playing = song({ paused: true });
+  await h.step(5000);
+  assert.equal(h.sent.at(-1).assets.small_text, 'Paused');
+  await h.step(29_000);
+  assert.equal(h.cleared, 0);
+  h.playing = song({ id: 'b', paused: true }); // another idle player doesn't start the wait again
+  await h.step(5000);
+  assert.equal(h.cleared, 1);
+  const { length } = h.sent;
+  for (let i = 0; i < 5; i++) await h.step(60_000);
+  assert.equal(h.sent.length, length);
+  assert.equal(h.cleared, 1);
+  h.playing = song();
+  await h.step(5000);
+  assert.equal(h.sent.length, length + 1);
+  assert.ok(h.sent.at(-1).timestamps);
+});
+
+test('an idle player that only reports a paused song never shows it', async () => {
+  const h = harness();
+  h.playing = song({ paused: true, positionMs: 116_000 });
+  for (let i = 0; i < 3; i++) await h.step(5000);
+  h.playing = null;
+  await h.step(5000);
+  h.playing = song({ paused: true, positionMs: 116_000 });
+  await h.step(5000);
+  assert.equal(h.sent.length, 0);
 });

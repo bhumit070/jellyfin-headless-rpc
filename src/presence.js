@@ -14,6 +14,7 @@ export function createPresence({ jellyfin, discord, options, log = console, now 
   let track = null;
   let startedAt = 0;
   let loadingUntil = 0;
+  let pausedSince = -Infinity; // null = playing; -Infinity = nothing played yet, so a paused song is not shown
   let shown = null; // activity JSON on Discord; null = nothing
   let cleared = false; // false at start: a crashed run may have left a session behind
   let lastWrite = -Infinity;
@@ -47,7 +48,17 @@ export function createPresence({ jellyfin, discord, options, log = console, now 
       startedAt = candidate;
     }
     track = next;
+    // Not restarted by another paused song: idle players can take turns
+    pausedSince = next.paused ? (pausedSince ?? now()) : null;
   }
+
+  function stopFollowing() {
+    track = null;
+    pausedSince = -Infinity;
+  }
+
+  // Players left open keep reporting a paused song for hours
+  const isIdle = () => pausedSince !== null && now() - pausedSince >= options.pausedMs;
 
   async function readJellyfin() {
     try {
@@ -55,19 +66,19 @@ export function createPresence({ jellyfin, discord, options, log = console, now 
       if (jellyfinDownSince !== null) log.info('Jellyfin is reachable again');
       jellyfinDownSince = null;
       if (next) follow(next);
-      else track = null;
+      else stopFollowing();
     } catch (error) {
       if (jellyfinDownSince === null) log.error(`Can't read Jellyfin: ${error.message}`);
       jellyfinDownSince ??= now();
-      if (now() - jellyfinDownSince > JELLYFIN_GRACE_MS) track = null;
+      if (now() - jellyfinDownSince > JELLYFIN_GRACE_MS) stopFollowing();
     }
   }
 
   async function writeDiscord() {
     const time = now();
     if (time < blockedUntil || time - lastWrite < MIN_WRITE_GAP_MS) return;
-    const activity = track && buildActivity(track, startedAt, options);
-    const wanted = activity && JSON.stringify(activity);
+    const activity = track && !isIdle() && buildActivity(track, startedAt, options);
+    const wanted = activity ? JSON.stringify(activity) : null;
     if (!wanted && cleared) return;
     if (wanted && wanted === shown && time - lastWrite < options.keepAliveMs) return;
 

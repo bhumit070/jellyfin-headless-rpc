@@ -16,6 +16,7 @@ const presence = createPresence({
     activityName: config.activityName,
     publicUrl: config.publicUrl,
     keepAliveMs: config.keepAliveMs,
+    pausedMs: config.pausedMs,
   },
 });
 
